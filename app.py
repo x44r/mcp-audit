@@ -489,8 +489,6 @@ def main() -> None:
             type=["json", "yaml", "yml"],
             key="inp_upload_config",
         )
-        if uploaded is not None:
-            st.session_state.config_text = uploaded.read().decode("utf-8")
         if st.button(
             "Run Security Audit",
             key="btn_run_audit_upload",
@@ -498,7 +496,11 @@ def main() -> None:
             use_container_width=True,
         ):
             st.session_state.active_preset = None
-            _run_audit_from_text(st.session_state.config_text, api_key or "")
+            if uploaded is not None:
+                raw = uploaded.read().decode("utf-8")
+            else:
+                raw = st.session_state.config_text
+            _run_audit_from_text(raw, api_key or "")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
