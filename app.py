@@ -2,8 +2,14 @@
 
 Reuses scanner.py and analyzer.py without modifying main.py. Runs offline by
 default unless a GEMINI_API_KEY is provided. Every widget has a unique key=.
-Preset buttons use on_click callbacks so a single click switches the preset,
-highlights the active button, and immediately triggers the audit.
+
+State lifecycle:
+- config_text and audit_result are initialized ONLY once; reruns never
+  overwrite them with defaults.
+- Paste text box binds directly to key='config_text' (no value= alongside
+  key=).
+- Preset buttons and both "Run Security Audit" buttons write to
+  st.session_state['config_text'] and st.session_state['audit_result'].
 """
 
 from __future__ import annotations
@@ -229,27 +235,19 @@ def _run_audit_silent(raw_text: str, api_key: str) -> tuple[dict[str, Any] | Non
 
 
 def _load_preset(preset_key: str, config: dict[str, Any]) -> None:
-    """Callback: switch preset, sync widget key, and trigger audit in one click."""
+    """Callback: set config_text, run audit, save result into audit_result."""
     st.session_state.active_preset = preset_key
     text = json.dumps(config, indent=2)
-    st.session_state.input_text = text
-    # Sync the text_area widget key so the UI picks up the new value immediately.
-    st.session_state.inp_paste_config = text
+    st.session_state.config_text = text
     result, err = _run_audit_silent(text, st.session_state.get("inp_gemini_key", ""))
-    st.session_state.last_result = result
+    st.session_state.audit_result = result
     st.session_state.audit_error = err
 
 
-def _run_audit_from_source(raw_text: str, api_key: str) -> None:
-    """Run audit from a raw text source and store result/error in session state.
-
-    Clears the active preset highlight so user-submitted scans are not visually
-    grouped with a preset demo, and overwrites any previous last_result so a
-    fresh scan always reflects the current input.
-    """
-    st.session_state.active_preset = None
+def _run_audit_from_text(raw_text: str, api_key: str) -> None:
+    """Run audit from raw text and overwrite audit_result."""
     result, err = _run_audit_silent(raw_text, api_key or "")
-    st.session_state.last_result = result
+    st.session_state.audit_result = result
     st.session_state.audit_error = err
 
 
@@ -293,9 +291,6 @@ def _risk_score_row(finding: dict[str, Any]) -> None:
     counts = _counts(finding)
     glow = _glow_class(severity)
 
-    # NOTE: backend returns only an overall severity, not per-risk severity.
-    # Critical / High KPIs are derived from the overall verdict. Lines scanned
-    # is not returned by the backend and is shown as —.
     crit_val = 1 if severity == "critical" else 0
     high_val = 1 if severity == "high" else 0
 
@@ -442,12 +437,11 @@ def main() -> None:
     engine_ready = _check_engine()
     _nav_bar(engine_ready)
 
-    # Session state defaults
-    if "input_text" not in st.session_state:
-        st.session_state.input_text = json.dumps(PRESET_VULN_BASH, indent=2)
-        st.session_state.inp_paste_config = st.session_state.input_text
-    if "last_result" not in st.session_state:
-        st.session_state.last_result = None
+    # Session state initialized ONLY once so reruns never overwrite with defaults.
+    if "config_text" not in st.session_state:
+        st.session_state.config_text = json.dumps(PRESET_VULN_BASH, indent=2)
+    if "audit_result" not in st.session_state:
+        st.session_state.audit_result = None
     if "active_preset" not in st.session_state:
         st.session_state.active_preset = "btn_preset_vuln_bash"
     if "audit_error" not in st.session_state:
@@ -463,21 +457,21 @@ def main() -> None:
 
     _preset_buttons(st.session_state.active_preset)
 
-    # Show any audit error from a preset-triggered scan
+    # Show any audit error
     if st.session_state.get("audit_error"):
         st.error(st.session_state.audit_error)
         st.session_state.audit_error = None
 
-    # Input area with two tabs, each with its own "Run Security Audit" button
+    # Input area with two tabs
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
     tab_paste, tab_upload = st.tabs(["Paste MCP JSON/YAML Config", "Upload Config File"])
 
     with tab_paste:
+        # Bound directly to key='config_text' with NO value= alongside key=.
         st.text_area(
             "MCP configuration",
-            value=st.session_state.input_text,
+            key="config_text",
             height=240,
-            key="inp_paste_config",
             placeholder='{\n  "mcpServers": {\n    "example-server": {\n      "command": "bash", ...\n    }\n  }\n}',
         )
         if st.button(
@@ -486,8 +480,8 @@ def main() -> None:
             type="primary",
             use_container_width=True,
         ):
-            raw = st.session_state.get("inp_paste_config", "")
-            _run_audit_from_source(raw, api_key or "")
+            st.session_state.active_preset = None
+            _run_audit_from_text(st.session_state.config_text, api_key or "")
 
     with tab_upload:
         uploaded = st.file_uploader(
@@ -496,21 +490,21 @@ def main() -> None:
             key="inp_upload_config",
         )
         if uploaded is not None:
-            st.session_state.input_text = uploaded.read().decode("utf-8")
+            st.session_state.config_text = uploaded.read().decode("utf-8")
         if st.button(
             "Run Security Audit",
             key="btn_run_audit_upload",
             type="primary",
             use_container_width=True,
         ):
-            raw = st.session_state.get("input_text", "")
-            _run_audit_from_source(raw, api_key or "")
+            st.session_state.active_preset = None
+            _run_audit_from_text(st.session_state.config_text, api_key or "")
 
     st.markdown("</div>", unsafe_allow_html=True)
 
-    # Results section — renders whenever last_result is set
-    if st.session_state.get("last_result"):
-        finding = st.session_state.last_result
+    # Results section — renders from audit_result
+    if st.session_state.get("audit_result"):
+        finding = st.session_state.audit_result
         st.divider()
         _risk_score_row(finding)
 
