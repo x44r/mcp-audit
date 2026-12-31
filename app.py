@@ -529,13 +529,15 @@ def main() -> None:
     if "audit_error" not in st.session_state:
         st.session_state.audit_error = None
 
-    # API key input (compact; required only for LLM-powered analysis)
-    api_key = st.text_input(
-        "GEMINI_API_KEY (optional — offline heuristic mode when blank)",
-        type="password",
-        key="inp_gemini_key",
-        placeholder="sk-...",
-    )
+    # API key input inside collapsed expander (optional; required only for LLM-powered analysis)
+    with st.expander("⚙️ AI Engine Settings (Optional)", expanded=False):
+        api_key = st.text_input(
+            "GEMINI_API_KEY",
+            type="password",
+            key="inp_gemini_key",
+            placeholder="sk-...",
+            help="Leave blank to use built-in offline heuristic analysis.",
+        )
 
     # Show any audit error
     if st.session_state.get("audit_error"):
