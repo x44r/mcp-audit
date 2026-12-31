@@ -241,7 +241,13 @@ def _load_preset(preset_key: str, config: dict[str, Any]) -> None:
 
 
 def _run_audit_from_source(raw_text: str, api_key: str) -> None:
-    """Run audit from a raw text source and store result/error in session state."""
+    """Run audit from a raw text source and store result/error in session state.
+
+    Clears the active preset highlight so user-submitted scans are not visually
+    grouped with a preset demo, and overwrites any previous last_result so a
+    fresh scan always reflects the current input.
+    """
+    st.session_state.active_preset = None
     result, err = _run_audit_silent(raw_text, api_key or "")
     st.session_state.last_result = result
     st.session_state.audit_error = err
