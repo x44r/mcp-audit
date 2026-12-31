@@ -285,6 +285,31 @@ def _counts(finding: dict[str, Any]) -> dict[str, int]:
     }
 
 
+def _scan_server_names(finding: dict[str, Any]) -> list[str]:
+    """Extract MCP server names from the finding's config for the confirmation banner."""
+    config = finding.get("config", {}) or {}
+    servers = config.get("mcpServers", {}) or {}
+    if isinstance(servers, dict):
+        return list(servers.keys())
+    return []
+
+
+def _server_banner(server_names: list[str]) -> None:
+    """Small banner showing scanned server name(s) so user can confirm their input was scanned."""
+    if not server_names:
+        return
+    names = ", ".join(_escape(n) for n in server_names)
+    st.markdown(
+        f"""
+        <div class="glass-card" style="margin-bottom:0.75rem;">
+          <div class="mono" style="color:#93C5FD; font-weight:700; margin-bottom:0.25rem;">Scanned server(s)</div>
+          <div style="color:#E5E7EB;">{names}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 def _risk_score_row(finding: dict[str, Any]) -> None:
     analysis = finding.get("analysis", {})
     severity = analysis.get("severity", "unknown")
@@ -508,6 +533,7 @@ def main() -> None:
     if st.session_state.get("audit_result"):
         finding = st.session_state.audit_result
         st.divider()
+        _server_banner(_scan_server_names(finding))
         _risk_score_row(finding)
 
         t1, t2, t3 = st.tabs(
