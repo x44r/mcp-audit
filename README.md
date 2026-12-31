@@ -86,6 +86,20 @@ Hardened config written to test_samples/vulnerable_mcp.json.hardened.json
 [bold green]Report written to audit_report.md[/bold green]
 ```
 
+## Web UI Usage
+
+Launch the Streamlit dashboard:
+
+```bash
+streamlit run app.py
+```
+
+The dashboard provides:
+- **Offline mode** by default; optionally enter a `GEMINI_API_KEY` in the sidebar for LLM-powered blast-radius analysis.
+- A **sample vulnerable config** button to test without uploading a file.
+- Two input tabs: paste raw MCP JSON/YAML, or upload a `.json` / `.yaml` / `.yml` file.
+- A **Run Security Audit** button that shows color-coded severity metrics, flagged risky commands/secrets (with `[REDACTED]` values), the plain-English Blast Radius explanation, and a side-by-side Original vs. Hardened config comparison with a download button for the hardened config.
+
 ## Example hardened output (`*.hardened.json`)
 
 ```json
@@ -124,7 +138,7 @@ MCP (Model Context Protocol) servers are configured with a `command`, `args`, an
 ## Requirements
 
 - Python 3.10+
-- `typer`, `rich`, `requests`, `pyyaml`
+- `typer`, `rich`, `requests`, `pyyaml`, `streamlit`
 
 Set `GEMINI_API_KEY` or `OPENROUTER_API_KEY` in the environment for LLM-powered analysis. Without a key, mcp-audit falls back to a deterministic offline heuristic analysis.
 
