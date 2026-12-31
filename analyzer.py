@@ -35,43 +35,68 @@ _HEURISTIC_SEVERITY_ORDER = {"critical": 4, "high": 3, "medium": 2, "low": 1}
 
 
 def _heuristic_analysis(config: dict[str, Any], risks: list[dict[str, Any]]) -> dict[str, Any]:
-    """Deterministic offline analysis used when no LLM API key is available."""
-    has_shell = any(r["type"] == "risky_shell_execution" for r in risks)
-    has_secret = any(r["type"] == "hardcoded_secret" for r in risks)
+    """Deterministic offline analysis based on actual risks returned by scanner.py.
 
-    if has_shell and has_secret:
+    Dynamically calculates severity, blast_radius description, and hardened_config
+    based on the exact risks found - no hardcoded defaults per file.
+    """
+    shell_risks = [r for r in risks if r.get("type") == "risky_shell_execution"]
+    secret_risks = [r for r in risks if r.get("type") == "hardcoded_secret"]
+
+    # Extract server names from risk locations like "path.mcpServers.<name>.command"
+    server_names: list[str] = []
+    for r in shell_risks:
+        loc = r.get("location", "")
+        parts = loc.split("mcpServers.")
+        if len(parts) > 1:
+            server_name = parts[1].split(".")[0]
+            if server_name and server_name not in server_names:
+                server_names.append(server_name)
+
+    # Extract secret locations for description
+    secret_locations = [r.get("location", "") for r in secret_risks]
+
+    if shell_risks:
         severity = "critical"
-    elif has_shell or has_secret:
+        cmd_list = []
+        for r in shell_risks:
+            key = r.get("key", "command")
+            loc = r.get("location", "")
+            cmd_list.append(f"{key} at {loc}")
+        cmd_detail = "; ".join(cmd_list)
+        server_detail = ""
+        if server_names:
+            server_detail = f" (servers: {', '.join(server_names)})"
+        blast_radius = (
+            f"An attacker who can inject prompts could cause the MCP server(s) to run "
+            f"arbitrary shell commands via {cmd_detail}{server_detail}, leading to "
+            f"data exfiltration, credential theft, or full host compromise."
+        )
+    elif secret_risks:
         severity = "high"
-    elif risks:
-        severity = "medium"
-    else:
+        loc_detail = "; ".join(secret_locations) if secret_locations else "env fields"
+        blast_radius = (
+            f"Hardcoded API keys/tokens at {loc_detail} can be leaked through prompt "
+            f"injection or logged output, granting attackers access to external services."
+        )
+    elif not risks:
         severity = "low"
-
-    parts = []
-    if has_shell:
-        parts.append(
-            "An attacker who can inject prompts could cause the MCP server to run "
-            "arbitrary shell commands (bash, curl, rm, powershell, etc.), leading to "
-            "data exfiltration, credential theft, or full host compromise."
+        blast_radius = (
+            "No risky shell commands or exposed secrets detected — configuration "
+            "follows least-privilege principles."
         )
-    if has_secret:
-        parts.append(
-            "Hardcoded API keys/tokens in the config can be leaked through prompt "
-            "injection or logged output, granting attackers access to external services."
-        )
-    if not parts:
-        parts.append(
-            "No high-risk shell execution or hardcoded secrets detected. Blast radius "
-            "is limited to the scoped capabilities of the MCP server itself."
+    else:
+        severity = "medium"
+        blast_radius = (
+            "Lower-risk findings detected in the configuration. Review flagged items "
+            "and apply the hardened config below."
         )
 
-    blast_radius = " ".join(parts)
-
-    hardened = dict(config)
+    # Build hardened config from the actual input config
+    hardened = json.loads(json.dumps(config))
     servers = hardened.get("mcpServers")
     if isinstance(servers, dict):
-        for _name, server_cfg in servers.items():
+        for name, server_cfg in servers.items():
             if not isinstance(server_cfg, dict):
                 continue
             cmd = server_cfg.get("command")
