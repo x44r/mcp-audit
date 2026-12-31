@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "example-server": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "/safe/dir"
+      ],
+      "env": {
+        "OPENAI_API_KEY": "[REDACTED - load from secure env var]",
+        "GITHUB_TOKEN": "[REDACTED - load from secure env var]"
+      }
+    }
+  }
+}
