@@ -240,6 +240,13 @@ def _load_preset(preset_key: str, config: dict[str, Any]) -> None:
     st.session_state.audit_error = err
 
 
+def _run_audit_from_source(raw_text: str, api_key: str) -> None:
+    """Run audit from a raw text source and store result/error in session state."""
+    result, err = _run_audit_silent(raw_text, api_key or "")
+    st.session_state.last_result = result
+    st.session_state.audit_error = err
+
+
 def _preset_buttons(active: str | None) -> None:
     cols = st.columns(3)
     for i, (key, (label, _cfg)) in enumerate(PRESETS.items()):
@@ -455,17 +462,27 @@ def main() -> None:
         st.error(st.session_state.audit_error)
         st.session_state.audit_error = None
 
-    # Input area
+    # Input area with two tabs, each with its own "Run Security Audit" button
     st.markdown('<div class="glass-card">', unsafe_allow_html=True)
     tab_paste, tab_upload = st.tabs(["Paste MCP JSON/YAML Config", "Upload Config File"])
+
     with tab_paste:
-        st.session_state.input_text = st.text_area(
+        st.text_area(
             "MCP configuration",
             value=st.session_state.input_text,
             height=240,
             key="inp_paste_config",
             placeholder='{\n  "mcpServers": {\n    "example-server": {\n      "command": "bash", ...\n    }\n  }\n}',
         )
+        if st.button(
+            "Run Security Audit",
+            key="btn_run_audit_paste",
+            type="primary",
+            use_container_width=True,
+        ):
+            raw = st.session_state.get("inp_paste_config", "")
+            _run_audit_from_source(raw, api_key or "")
+
     with tab_upload:
         uploaded = st.file_uploader(
             "Upload .json or .yaml config",
@@ -474,14 +491,18 @@ def main() -> None:
         )
         if uploaded is not None:
             st.session_state.input_text = uploaded.read().decode("utf-8")
+        if st.button(
+            "Run Security Audit",
+            key="btn_run_audit_upload",
+            type="primary",
+            use_container_width=True,
+        ):
+            raw = st.session_state.get("input_text", "")
+            _run_audit_from_source(raw, api_key or "")
+
     st.markdown("</div>", unsafe_allow_html=True)
 
-    if st.button("Run Security Audit", key="btn_run_audit", type="primary", use_container_width=True):
-        raw = st.session_state.input_text
-        result, err = _run_audit_silent(raw, api_key or "")
-        st.session_state.last_result = result
-        st.session_state.audit_error = err
-
+    # Results section — renders whenever last_result is set
     if st.session_state.get("last_result"):
         finding = st.session_state.last_result
         st.divider()
